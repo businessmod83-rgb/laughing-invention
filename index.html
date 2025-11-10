@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ImgBB Uploader</title>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.1/dist/browser-image-compression.js"></script>
+
+    <style>
+        /* 1. General & Theming */
+        :root {
+            --bg-color: #ffffff;
+            --text-color: #1a1a1a;
+            --card-bg: #f5f5f5;
+            --border-color: #e0e0e0;
+            --primary-color: #007bff;
+            --primary-hover: #0056b3;
+            --danger-color: #dc3545;
+            --success-color: #28a745;
+            --input-bg: #ffffff;
+            --shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+            --shadow-hover: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        body.dark-mode {
+            --bg-color: #1a1a1a;
+            --text-color: #f5f5f5;
+            --card-bg: #2c2c2c;
+            --border-color: #444444;
+            --primary-color: #0088cc;
+            --primary-hover: #00aaff;
+            --input-bg: #333333;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            line-height: 1.6;
+            transition: background-color 0.3s, color 0.3s;
+            padding: 1rem;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 1rem;
+        }
+
+        h1, h2 {
+            margin-bottom: 1rem;
+            text-align: center;
+        }
+
+        /* 2. Controls & Settings Panel */
+        .controls-panel {
+            background-color: var(--card-bg);
+            padding: 1rem;
+            border-radius: 8px;
+            box-shadow: var(--shadow);
+            margin-bottom: 1.5rem;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            align-items: center;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .control-group label {
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            font-size: 0.9rem;
+        }
+
+        .toggle-switch {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            cursor: pointer;
+        }
+
+        .toggle-switch input { display: none; }
+
+        .slider {
+            width: 40px;
+            height: 20px;
+            background-color: #ccc;
+            border-radius: 20px;
+            position: relative;
+            transition: background-color 0.3s;
+        }
+
+        .slider::before {
+            content: "";
+            position: absolute;
+            left: 2px;
+            top: 2px;
+            width: 16px;
+            height: 16px;
+            background-color: white;
+            border-radius: 50%;
+            transition: transform 0.3s;
+        }
+
+        .toggle-switch input:checked + .slider {
+            background-color: var(--primary-color);
+        }
+
+        .toggle-switch input:checked + .slider::before {
+            transform: translateX(20px);
+        }
+
+        select, .btn {
+            padding: 0.6rem;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background-color: var(--input-bg);
+            color: var(--text-color);
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+
+        /* 3. Upload Area */
+        .upload-area {
+            background-color: var(--card-bg);
+            border: 3px dashed var(--border-color);
+            border-radius: 8px;
+            padding: 2rem;
+            text-align: center;
+            margin-bottom: 1.5rem;
+            transition: border-color 0.3s, background-color 0.3s;
+            cursor: pointer;
+        }
+
+        .upload-area.drag-over {
+            border-color: var(--primary-color);
+            background-color: var(--bg-color);
+        }
+
+        .upload-area p {
+            font-size: 1.1rem;
+            margin-bottom: 1rem;
+        }
+
+        .btn {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 0.8rem 1.2rem;
+            font-weight: 600;
+            transition: background-color 0.3s, box-shadow 0.3s;
+        }
+
+        .btn:hover {
+            background-color: var(--primary-hover);
+            box-shadow: var(--shadow-hover);
+        }
+
+        .btn-sm {
+            padding: 0.3rem 0.6rem;
+            font-size: 0.8rem;
+            margin-left: 0.5rem;
+        }
+
+        .btn-danger {
+            background-color: var(--danger-color);
+        }
+        .btn-danger:hover { background-color: #a0202d; }
+        
+        .btn-secondary {
+            background-color: #6c757d;
+        }
+        .btn-secondary:hover { background-color: #5a6268; }
+
+        #file-input { display: none; }
+
+        /* 4. Progress Bar */
+        #progress-container {
+            width: 100%;
+            background-color: var(--border-color);
+            border-radius: 8px;
+            margin-bottom: 1.5rem;
+            overflow: hidden;
+            height: 25px;
+            display: none; /* Hidden by default */
+        }
+
+        #progress-bar {
+            width: 0%;
+            height: 100%;
+            background-color: var(--success-color);
+            text-align: center;
+            line-height: 25px;
+            color: white;
+            font-weight: 600;
+            transition: width 0.4s ease;
+            white-space: nowrap;
+        }
+
+        /* 5. Results & History */
+        #results-container, #history-container {
+            margin-bottom: 2rem;
+        }
+
+        .upload-list {
+            list-style: none;
+            padding: 0;
+        }
+
+        .upload-item {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-start;
+            gap: 1.5rem;
+            background-color: var(--card-bg);
+            padding: 1rem;
+            border-radius: 8px;
+            box-shadow: var(--shadow);
+            margin-bottom: 1rem;
+        }
+
+        .upload-item-thumb {
+            flex-shrink: 0;
+        }
+
+        .upload-item-thumb img {
+            width: 100px;
+            height: 100px;
+            object-fit: cover;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+        }
+
+        .upload-item-details {
+            flex-grow: 1;
+            min-width: 200px;
+        }
+        
+        .upload-item-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-bottom: 0.5rem;
+        }
+        
+        .upload-item-header h3 {
+            font-size: 1.1rem;
+            margin-right: 1rem;
+            word-break: break-all;
+        }
+
+        .upload-item-header .date {
+            font-size: 0.85rem;
+            color: #888;
+            flex-shrink: 0;
+        }
+        
+        body.dark-mode .upload-item-header .date {
+            color: #aaa;
+        }
+
+        .link-group {
+            margin-bottom: 0.75rem;
+        }
+
+        .link-group label {
+            font-weight: 600;
+            font-size: 0.9rem;
+            display: block;
+            margin-bottom: 0.25rem;
+        }
+
+        .link-input-wrapper {
+            display: flex;
+        }
+
+        .link-input-wrapper input {
+            flex-grow: 1;
+            padding: 0.5rem;
+            border: 1px solid var(--border-color);
+            border-radius: 4px 0 0 4px;
+            background-color: var(--input-bg);
+            color: var(--text-color);
+            font-size: 0.9rem;
+            min-width: 150px;
+        }
+
+        .link-input-wrapper .btn-sm {
+            border-radius: 0 4px 4px 0;
+            margin-left: -1px; /* Join button to input */
+        }
+
+        .upload-item-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: 1rem;
+        }
+        
+        .upload-item-qr {
+            flex-shrink: 0;
+            margin-top: 0.5rem;
+        }
+        
+        .upload-item-qr canvas {
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+        }
+
+        /* 6. Utility Classes */
+        .hidden {
+            display: none;
+        }
+        
+        .toast {
+            position: fixed;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: var(--success-color);
+            color: white;
+            padding: 0.8rem 1.5rem;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.3s, transform 0.3s;
+            visibility: hidden;
+        }
+        
+        .toast.error {
+            background-color: var(--danger-color);
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+            visibility: visible;
+        }
+
+        /* 7. Responsive */
+        @media (max-width: 768px) {
+            .upload-item {
+                flex-direction: column;
+                align-items: center;
+                text-align: center;
+            }
+            
+            .upload-item-details {
+                width: 100%;
+            }
+            
+            .upload-item-header {
+                flex-direction: column;
+                align-items: center;
+                gap: 0.5rem;
+            }
+            
+            .upload-item-qr {
+                margin-top: 1rem;
+            }
+        }
+        
+        @media (max-width: 576px) {
+            .controls-panel {
+                grid-template-columns: 1fr;
+            }
+            
+            .link-input-wrapper {
+                flex-direction: column;
+            }
+            
+            .link-input-wrapper input {
+                border-radius: 4px 4px 0 0;
+            }
+            
+            .link-input-wrapper .btn-sm {
+                border-radius: 0 0 4px 4px;
+                margin-left: 0;
+                margin-top: -1px;
+                width: 100%;
+            }
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Modern ImgBB Uploader</h1>
+        
+        <div class="controls-panel">
+            <div class="control-group">
+                <label id="theme-label" for="theme-toggle">Dark Mode</label>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="theme-toggle" aria-labelledby="theme-label">
+                    <span class="slider"></span>
+                </label>
+            </div>
+            
+            <div class="control-group">
+                <label id="auto-copy-label" for="auto-copy-toggle">Auto-copy Direct Link</label>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="auto-copy-toggle" aria-labelledby="auto-copy-label">
+                    <span class="slider"></span>
+                </label>
+            </div>
+            
+            <div class="control-group">
+                <label id="compress-label" for="compress-toggle">Compress Large Images</label>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="compress-toggle" aria-labelledby="compress-label">
+                    <span class="slider"></span>
+                </label>
+            </div>
+
+            <div class="control-group">
+                <label for="expiry-select">Auto-delete Expiry</label>
+                <select id="expiry-select">
+                    <option value="0">Never</option>
+                    <option value="3600">1 Hour</option>
+                    <option value="86400">1 Day</option>
+                    <option value="604800">1 Week</option>
+                    <option value="2592000">1 Month</option>
+                </select>
+            </div>
+            
+             <div class="control-group">
+                <label for="copy-all-btn">Recent Uploads</label>
+                <button class="btn btn-secondary" id="copy-all-btn">Copy All Links</button>
+            </div>
+        </div>
+
+        <div id="upload-area" class="upload-area">
+            <p>Drag & Drop images here, paste from clipboard, or</p>
+            <button class="btn" id="browse-btn">Choose Files</button>
+            <input type="file" id="file-input" multiple accept="image/*">
+        </div>
+
+        <div id="progress-container">
+            <div id="progress-bar">0%</div>
+        </div>
+        
+        <div id="results-container" class="hidden">
+            <h2>Recent Uploads</h2>
+            <ul id="results-list" class="upload-list">
+                </ul>
+        </div>
+
+        <div id="history-container">
+            <h2>Upload History</h2>
+            <ul id="history-list" class="upload-list">
+                </ul>
+        </div>
+
+    </div>
+    
+    <div id="toast" class="toast"></div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            
+            // === API Key ===
+            const API_KEY = "38af67e8ea24b4aaebfc239334ef220a";
+            const API_URL = `https://api.imgbb.com/1/upload?key=${API_KEY}`;
+
+            // === DOM Elements ===
+            const themeToggle = document.getElementById('theme-toggle');
+            const autoCopyToggle = document.getElementById('auto-copy-toggle');
+            const compressToggle = document.getElementById('compress-toggle');
+            const expirySelect = document.getElementById('expiry-select');
+            const copyAllBtn = document.getElementById('copy-all-btn');
+            
+            const uploadArea = document.getElementById('upload-area');
+            const browseBtn = document.getElementById('browse-btn');
+            const fileInput = document.getElementById('file-input');
+            
+            const progressContainer = document.getElementById('progress-container');
+            const progressBar = document.getElementById('progress-bar');
+            
+            const resultsContainer = document.getElementById('results-container');
+            const resultsList = document.getElementById('results-list');
+            
+            const historyContainer = document.getElementById('history-container');
+            const historyList = document.getElementById('history-list');
+            
+            const toast = document.getElementById('toast');
+
+            let uploadHistory = [];
+            let recentUploadLinks = [];
+            let currentUploadCount = 0;
+            let totalUploadCount = 0;
+
+            // === 1. Initialization ===
+            
+            // Load theme from localStorage
+            if (localStorage.getItem('theme') === 'dark') {
+                document.body.classList.add('dark-mode');
+                themeToggle.checked = true;
+            }
+            
+            // Load settings from localStorage
+            autoCopyToggle.checked = localStorage.getItem('autoCopy') === 'true';
+            compressToggle.checked = localStorage.getItem('compress') === 'true';
+            expirySelect.value = localStorage.getItem('expiry') || '0';
+
+            // Load history from localStorage
+            loadHistory();
+
+            // === 2. Event Listeners ===
+            
+            // Settings Listeners
+            themeToggle.addEventListener('change', toggleTheme);
+            autoCopyToggle.addEventListener('change', () => localStorage.setItem('autoCopy', autoCopyToggle.checked));
+            compressToggle.addEventListener('change', () => localStorage.setItem('compress', compressToggle.checked));
+            expirySelect.addEventListener('change', () => localStorage.setItem('expiry', expirySelect.value));
+            
+            // File Selection Listeners
+            browseBtn.addEventListener('click', () => fileInput.click());
+            fileInput.addEventListener('change', handleFileSelect);
+
+            // Drag & Drop Listeners
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                uploadArea.addEventListener(eventName, preventDefaults, false);
+                document.body.addEventListener(eventName, preventDefaults, false);
+            });
+            ['dragenter', 'dragover'].forEach(eventName => {
+                uploadArea.addEventListener(eventName, () => uploadArea.classList.add('drag-over'), false);
+            });
+            ['dragleave', 'drop'].forEach(eventName => {
+                uploadArea.addEventListener(eventName, () => uploadArea.classList.remove('drag-over'), false);
+            });
+            uploadArea.addEventListener('drop', handleFileDrop, false);
+
+            // Paste Listener
+            document.addEventListener('paste', handlePaste);
+
+            // Button Listeners
+            copyAllBtn.addEventListener('click', copyAllRecentLinks);
+            
+            // Dynamic Listeners for Copy/Delete
+            document.body.addEventListener('click', handleDynamicClicks);
+
+            // === 3. Core Handlers ===
+            
+            function preventDefaults(e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+
+            function handleFileSelect(e) {
+                const files = e.target.files;
+                if (files.length) {
+                    processFiles(files);
+                }
+            }
+
+            function handleFileDrop(e) {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+                if (files.length) {
+                    processFiles(files);
+                }
+            }
+            
+            function handlePaste(e) {
+                const items = (e.clipboardData || e.originalEvent.clipboardData).items;
+                const files = [];
+                for (let item of items) {
+                    if (item.kind === 'file' && item.type.startsWith('image/')) {
+                        files.push(item.getAsFile());
+                    }
+                }
+                if (files.length) {
+                    preventDefaults(e);
+                    processFiles(files);
+                } else {
+                     showToast('Paste images to upload.', 'error', 2000);
+                }
+            }
+            
+            function handleDynamicClicks(e) {
+                const target = e.target;
+                
+                // Copy Button
+                if (target.classList.contains('copy-btn')) {
+                    const inputId = target.dataset.target;
+                    const inputEl = document.getElementById(inputId);
+                    if (inputEl) {
+                        copyToClipboard(inputEl.value, target);
+                    }
+                }
+                
+                // Delete Button (from history)
+                if (target.classList.contains('delete-btn')) {
+                    const id = target.dataset.id;
+                    if (id && confirm('Are you sure you want to delete this from your local history?')) {
+                        deleteFromHistory(id);
+                    }
+                }
+            }
+
+            // === 4. Upload Logic ===
+
+            function processFiles(files) {
+                resultsList.innerHTML = '';
+                resultsContainer.classList.remove('hidden');
+                recentUploadLinks = [];
+                currentUploadCount = 0;
+                totalUploadCount = files.length;
+                
+                resetProgress();
+                progressContainer.style.display = 'block';
+
+                for (const file of files) {
+                    if (!file.type.startsWith('image/')) {
+                        showToast(`Skipped: ${file.name} is not an image.`, 'error');
+                        totalUploadCount--;
+                        continue;
+                    }
+                    uploadFile(file);
+                }
+            }
+
+            async function uploadFile(file) {
+                let fileToUpload = file;
+                const options = {
+                    maxSizeMB: 5,
+                    maxWidthOrHeight: 1920,
+                    useWebWorker: true,
+                };
+
+                // Compress if toggled
+                if (compressToggle.checked && typeof browserImageCompression === 'function') {
+                    try {
+                        fileToUpload = await browserImageCompression(file, options);
+                    } catch (error) {
+                        console.error('Compression error:', error);
+                        showToast(`Compression failed for ${file.name}`, 'error');
+                    }
+                }
+
+                // Prepare FormData
+                const formData = new FormData();
+                formData.append('image', fileToUpload, file.name);
+                
+                const expiry = expirySelect.value;
+                if (expiry !== '0') {
+                    formData.append('expiration', expiry);
+                }
+                
+                // Use XMLHttpRequest for progress
+                const xhr = new XMLHttpRequest();
+                xhr.open('POST', API_URL, true);
+
+                xhr.upload.onprogress = (e) => {
+                    if (e.lengthComputable) {
+                        const percentComplete = (e.loaded / e.total) * 100;
+                        updateProgress(percentComplete);
+                    }
+                };
+
+                xhr.onload = () => {
+                    currentUploadCount++;
+                    if (xhr.status === 200) {
+                        try {
+                            const response = JSON.parse(xhr.responseText);
+                            if (response.success) {
+                                handleUploadSuccess(response.data);
+                            } else {
+                                handleUploadError(response.error?.message || 'Unknown API error');
+                            }
+                        } catch (e) {
+                            handleUploadError('Failed to parse server response.');
+                        }
+                    } else {
+                        handleUploadError(`Server error: ${xhr.status} ${xhr.statusText}`);
+                    }
+                };
+
+                xhr.onerror = () => {
+                    currentUploadCount++;
+                    handleUploadError('Network error. Upload failed.');
+                };
+
+                xhr.send(formData);
+            }
+            
+            function handleUploadSuccess(data) {
+                const upload = {
+                    id: data.id,
+                    title: data.title,
+                    timestamp: new Date().toISOString(),
+                    links: {
+                        url: data.url,
+                        html: `<img src="${data.url}" alt="${data.title}">`,
+                        bbcode: `[img]${data.url}[/img]`,
+                        markdown: `![${data.title}](${data.url})`
+                    },
+                    thumb: data.thumb.url
+                };
+
+                // Add to recent results
+                recentUploadLinks.push(upload.links.url);
+                const li = createUploadItem(upload, 'results');
+                resultsList.prepend(li);
+                generateQRCode(upload.links.url, `qr-results-${upload.id}`);
+
+                // Save to history
+                uploadHistory.unshift(upload);
+                saveHistory();
+                renderHistory(); // Refresh history list
+
+                // Auto-copy
+                if (autoCopyToggle.checked) {
+                    copyToClipboard(upload.links.url, null, false);
+                    showToast('Direct link copied!', 'success', 2000);
+                }
+            }
+
+            function handleUploadError(message) {
+                const li = document.createElement('li');
+                li.className = 'upload-item';
+                li.style.color = 'var(--danger-color)';
+                li.textContent = `Upload Failed: ${message}`;
+                resultsList.appendChild(li);
+            }
+            
+            function updateProgress(percent) {
+                // Average progress for multiple files
+                const totalPercent = ((currentUploadCount * 100) + percent) / totalUploadCount;
+                const clampedPercent = Math.min(Math.max(totalPercent, 0), 100);
+                
+                progressBar.style.width = clampedPercent + '%';
+                progressBar.textContent = Math.round(clampedPercent) + '%';
+                
+                if (currentUploadCount === totalUploadCount) {
+                     setTimeout(resetProgress, 2000);
+                }
+            }
+
+            function resetProgress() {
+                progressContainer.style.display = 'none';
+                progressBar.style.width = '0%';
+                progressBar.textContent = '0%';
+            }
+
+
+            // === 5. History & Storage ===
+
+            function loadHistory() {
+                try {
+                    const storedHistory = localStorage.getItem('imgbbUploadHistory');
+                    uploadHistory = storedHistory ? JSON.parse(storedHistory) : [];
+                } catch (e) {
+                    console.error('Failed to load history:', e);
+                    uploadHistory = [];
+                }
+                renderHistory();
+            }
+
+            function saveHistory() {
+                try {
+                    localStorage.setItem('imgbbUploadHistory', JSON.stringify(uploadHistory));
+                } catch (e) {
+                    console.error('Failed to save history:', e);
+                    showToast('Failed to save history. LocalStorage may be full.', 'error');
+                }
+            }
+
+            function renderHistory() {
+                historyList.innerHTML = '';
+                if (uploadHistory.length === 0) {
+                    historyContainer.style.display = 'none';
+                    return;
+                }
+                
+                historyContainer.style.display = 'block';
+                uploadHistory.forEach(upload => {
+                    const li = createUploadItem(upload, 'history');
+                    historyList.appendChild(li);
+                    // Generate QR code after element is in DOM
+                    setTimeout(() => {
+                         generateQRCode(upload.links.url, `qr-history-${upload.id}`);
+                    }, 0);
+                });
+            }
+
+            function deleteFromHistory(id) {
+                uploadHistory = uploadHistory.filter(upload => upload.id !== id);
+                saveHistory();
+                renderHistory();
+                showToast('Deleted from local history.', 'success');
+            }
+
+            // === 6. UI & DOM Creation ===
+
+            function createUploadItem(upload, context) {
+                const li = document.createElement('li');
+                li.className = 'upload-item';
+                li.id = `${context}-item-${upload.id}`;
+                
+                const uniqueId = `${context}-${upload.id}`;
+                const formattedDate = new Date(upload.timestamp).toLocaleString();
+
+                li.innerHTML = `
+                    <div class="upload-item-thumb">
+                        <img src="${upload.thumb}" alt="${upload.title}">
+                    </div>
+                    
+                    <div class="upload-item-details">
+                        <div class="upload-item-header">
+                            <h3>${upload.title}</h3>
+                            ${context === 'history' ? `<span class="date">${formattedDate}</span>` : ''}
+                        </div>
+                    
+                        ${createLinkGroup('Direct Link', `link-direct-${uniqueId}`, upload.links.url)}
+                        ${createLinkGroup('HTML', `link-html-${uniqueId}`, upload.links.html)}
+                        ${createLinkGroup('Markdown', `link-md-${uniqueId}`, upload.links.markdown)}
+                        ${createLinkGroup('BBCode', `link-bb-${uniqueId}`, upload.links.bbcode)}
+                        
+                        <div class="upload-item-actions">
+                            ${context === 'history' ? `<button class="btn btn-sm btn-danger delete-btn" data-id="${upload.id}">Delete</button>` : ''}
+                            </div>
+                    </div>
+                    
+                    <div class="upload-item-qr">
+                        <canvas id="qr-${uniqueId}" width="100" height="100"></canvas>
+                    </div>
+                `;
+                return li;
+            }
+
+            function createLinkGroup(label, id, value) {
+                return `
+                    <div class="link-group">
+                        <label for="${id}">${label}</label>
+                        <div class="link-input-wrapper">
+                            <input type="text" id="${id}" value="${value}" readonly>
+                            <button class="btn btn-sm copy-btn" data-target="${id}">Copy</button>
+                        </div>
+                    </div>
+                `;
+            }
+
+            // === 7. Utility Functions ===
+
+            function toggleTheme() {
+                if (themeToggle.checked) {
+                    document.body.classList.add('dark-mode');
+                    localStorage.setItem('theme', 'dark');
+                } else {
+                    document.body.classList.remove('dark-mode');
+                    localStorage.setItem('theme', 'light');
+                }
+            }
+
+            function copyToClipboard(text, button, showToastMsg = true) {
+                if (!navigator.clipboard) {
+                    // Fallback for older browsers
+                    try {
+                        const el = document.createElement('textarea');
+                        el.value = text;
+                        document.body.appendChild(el);
+                        el.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(el);
+                        
+                        if (button) updateButtonText(button);
+                        if (showToastMsg) showToast('Copied to clipboard!', 'success');
+                    } catch (e) {
+                         if (showToastMsg) showToast('Copy failed.', 'error');
+                    }
+                    return;
+                }
+                
+                navigator.clipboard.writeText(text).then(() => {
+                    if (button) updateButtonText(button);
+                    if (showToastMsg) showToast('Copied to clipboard!', 'success');
+                }).catch(err => {
+                    console.error('Clipboard copy error:', err);
+                    if (showToastMsg) showToast('Copy failed.', 'error');
+                });
+            }
+            
+            function updateButtonText(button) {
+                const originalText = button.textContent;
+                button.textContent = 'Copied!';
+                setTimeout(() => {
+                    button.textContent = originalText;
+                }, 2000);
+            }
+
+            function copyAllRecentLinks() {
+                if (recentUploadLinks.length === 0) {
+                    showToast('No recent links to copy.', 'error');
+                    return;
+                }
+                const allLinks = recentUploadLinks.join('\n');
+                copyToClipboard(allLinks, copyAllBtn);
+            }
+
+            let toastTimeout;
+            function showToast(message, type = 'success', duration = 3000) {
+                clearTimeout(toastTimeout);
+                toast.textContent = message;
+                toast.className = 'toast'; // Reset classes
+                toast.classList.add(type);
+                toast.classList.add('show');
+                
+                toastTimeout = setTimeout(() => {
+                    toast.classList.remove('show');
+                }, duration);
+            }
+            
+            function generateQRCode(url, canvasId) {
+                const canvas = document.getElementById(canvasId);
+                if (!canvas) return;
+                
+                QRCode.toCanvas(canvas, url, { width: 100 }, (error) => {
+                    if (error) console.error('QR Code Error:', error);
+                });
+            }
+
+        });
+    </script>
+</body>
+</html>
